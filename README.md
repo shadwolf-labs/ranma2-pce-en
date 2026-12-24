@@ -3,6 +3,8 @@
 English fan translation of *Ranma ½: Toraware no Hanayome* (らんま½ 捕われの花嫁, NCS / Masaya, NSCD 1006) by shadwolf-labs. Version 1.0.
 The other two Ranma ½ PC Engine games have their own repositories: [ranma1-pce-en](https://github.com/shadwolf-labs/ranma1-pce-en) (Ranma ½) and [ranma3-pce-en](https://github.com/shadwolf-labs/ranma3-pce-en) (Datou, Ganso Musabetsu Kakutou-ryuu!).
 
+**Also known as:** Ranma 1/2: The Captured Bride. **Platform:** PC Engine CD (TurboGrafx-CD / TurboGrafx-16 CD).
+
 ![](screenshots/01_part3.png)
 
 | | | |
