@@ -15,6 +15,7 @@ trailing control codes (voice wait 0B, key wait 04); pages joined by 05. Mid-tex
 brackets are dropped."""
 import os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import r2_script
 P = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WIDTH = 32
 PAGE_LINES = 4
@@ -42,7 +43,9 @@ def jp_pages(toks):
         if t[0] == 'c' and t[1] == 0x05: close('page'); i += 1; continue
         if t[0] == 'c' and t[1] == 0x01 and t[2] != 0x0F:
             j = i + 1; nm = ''
-            while j < len(toks) and toks[j][0] == 't': nm += toks[j][1]; j += 1
+            while j < len(toks) and (toks[j][0] == 't' or (not nm and toks[j][:2] == ('c', 0x03))):   # (a wait may precede it)
+                if toks[j][0] == 't': nm += toks[j][1]
+                j += 1
             if j + 1 < len(toks) and toks[j] == ('c', 0x01, 0x0F) and toks[j + 1] == ('t', '「') and nm:
                 if any(x[0] == 't' for x in cur['toks']):
                     body = [x for x in cur['toks'] if not (x[0] == 'c' and x[1] in (0x03, 0x0A))]
@@ -91,6 +94,7 @@ def encode(name, pages_en, toks):
             pre = bytes([0x01, col]) + tag.encode('ascii') + bytes([0x01, 0x0F])
             even = len(tag) % 2 == 0           # odd: the game pairs the colon with a blank; even: we add one
             used = len(tag) + (len(tag) % 2) + (1 if even else 0); lead = ' ' if even else ''
+        elif name[0] == 'K' and k == 0 and toks[0][:2] == ('c', 0x01): pre = bytes([0x01, toks[0][2]])   # fights: red narration
         ls = wrap(en, used, WIDTH - 1)
         for i, l in enumerate(ls):
             lines_all.append([pre if i == 0 else b'', (lead if i == 0 else '') + l, (used - len(lead)) if i == 0 else 0,
@@ -127,6 +131,5 @@ def build_all(S, tr):
     for name, pages in tr.items():
         if name not in S: rep.append('unknown message ' + name); continue
         toks = S[name][0][1]
-        g, n = name.split('_')
-        msgs[(int(g), int(n))] = encode(name, pages, toks)
+        msgs[r2_script.key(name)] = encode(name, pages, toks)
     return msgs, rep

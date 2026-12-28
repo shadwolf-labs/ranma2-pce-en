@@ -25,30 +25,39 @@ def main(out):
     r2_engine.apply_vtrack(D, 'ch2')                           # panda sign sets -> virtual tracks 61+
     S = r2_script.collect(D0)
     msgs, rep = r2_en.build_all(S, r2_en.load())
+    fights = {k: msgs.pop(k) for k in list(msgs) if k[0] >= 2700}      # '#Kff_nn': stored in the image's gaps, below
     names = {}
     for l in open(os.path.join(P, 'text', 'r2_names_en.txt'), encoding='utf8'):
         l = l.strip()
         if l and not l.startswith(';'):
             j, e = l.split('=', 1); assert len(e) <= 12, e; names[j] = e
     st = r2_engine.store(msgs, names)
+    holes = []
+    def pad(st, n):                                           # zero padding up to n, remembered as free room
+        holes.append((len(st), n)); return st + bytes(n - len(st))
     # command icons + frame logo: every copy of their sprite cells on the disc
     ipatch, irep, _ = r2_icons.build(D0)
     for o, n in ipatch:
         assert D[o:o + len(n)] == D0[o:o + len(n)], ('icon cell overlaps another patch', o)
         D[o:o + len(n)] = n
     rep += irep
+    import r2_fighticons
+    fpatch, frep = r2_fighticons.build(D0); rep += frep; icell = {o for o, _ in ipatch}
+    for o, n in fpatch:
+        assert D[o:o + len(n)] == D0[o:o + len(n)] or o in icell, ('fight icon overlaps another patch', o)
+        D[o:o + len(n)] = n
     # title screen: its bank follows the store
     tb = r2_engine.XB + (len(st) + 0x1FFF) // 0x2000
-    st = st + bytes((tb - r2_engine.XB) * 0x2000 - len(st)) + r2_engine.title_bank_image(r2_title.build())
+    st = pad(st, (tb - r2_engine.XB) * 0x2000) + r2_engine.title_bank_image(r2_title.build())
     r2_engine.apply_title(D, tb)
     # PART 1 card: the next two banks
     cb = tb + 2
     card = r2_part.build()
-    st = st + bytes((cb - r2_engine.XB) * 0x2000 - len(st)) + r2_engine.vram_patch_image(card['blocks'], card['cells'])
+    st = pad(st, (cb - r2_engine.XB) * 0x2000) + r2_engine.vram_patch_image(card['blocks'], card['cells'])
     r2_engine.apply_card(D, cb)
     pb = cb + 2                                               # opening panda subtitle
     pimg, pshow, phide = r2_engine.panda_bank_image(r2_panda.build())
-    st = st + bytes((pb - r2_engine.XB) * 0x2000 - len(st)) + pimg
+    st = pad(st, (pb - r2_engine.XB) * 0x2000) + pimg
     r2_engine.apply_panda(D, pb, pshow, phide)
     sb = pb + 2                                               # voiced-scene subtitles: a bank pair per chapter
     import r2_cells
@@ -64,7 +73,7 @@ def main(out):
     scratch = sb + 2 * len(r2_subs.PROGS)
     for prog in sorted(r2_subs.PROGS):
         sub = r2_subs.build(prog, bases)
-        st = st + bytes((sb - r2_engine.XB) * 0x2000 - len(st)) + sub['image']
+        st = pad(st, (sb - r2_engine.XB) * 0x2000) + sub['image']
         r2_subs.apply(D, prog, sb, sub['entry'], scratch)
         rep += sub['report']; rep.append('  %s subtitles in banks $%02X-$%02X' % (prog, sb, sb + 1))
         sb += 2
@@ -93,6 +102,18 @@ def main(out):
     assert sb <= 0x80, 'Super RAM full'          # (the third mapped bank of a two-bank image may lie past it: unused)
     rep.append('title screen: banks $%02X-$%02X, PART 1 card: banks $%02X-$%02X, panda: banks $%02X-$%02X'
                % (tb, tb + 1, cb, cb + 1, pb, pb + 1))
+    import r2_credits
+    import r2_theend, r2_captions
+    cpatch, crep = r2_credits.build(D0); rep += crep
+    epatch, erep, _ = r2_theend.build(D0); rep += erep
+    kpatch, krep, _ = r2_captions.build(D0); rep += krep
+    for o, n in cpatch + epatch + kpatch:
+        assert D[o:o + len(n)] == D0[o:o + len(n)], ('ending overlaps another patch', o)
+        D[o:o + len(n)] = n
+    st, left = r2_engine.add_messages(st, holes, fights, msgs)
+    rep.append('fights: %d messages, %d bytes, in the gaps between the banks\' data (%d bytes still free)'
+               % (len(fights), sum(map(len, fights.values())), left))
+    msgs.update(fights)
     xsecs = (len(st) + 2047) // 2048
     assert XSECTOR + xsecs <= len(D0) // 2048 and not any(D0[CHECK_SECTOR * 2048:(XSECTOR + xsecs) * 2048]), 'free end sectors'
     D[XSECTOR * 2048:XSECTOR * 2048 + len(st)] = st

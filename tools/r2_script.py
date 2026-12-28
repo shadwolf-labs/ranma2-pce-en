@@ -8,14 +8,15 @@ P = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 def collect(D):
     out = {}
-    for m in re.finditer(rb'#(\d{1,3})_(\d{1,3})\x00', D):
+    for m in re.finditer(rb'#(K?\d{1,3})_(\d{1,3})\x00', D):
         toks, e = r2_text.tokens(D, m.end())
         out.setdefault(m.group(1).decode() + '_' + m.group(2).decode(), []).append((m.end(), toks))
     return out
 
 
 def key(name):
-    g, n = name.split('_'); return int(g), int(n)
+    """(group, n) as the engine's label parser reads it: digits - '0', so the fights' 'Kff' = 27 * 100 + ff"""
+    g, n = name.split('_'); return (2700 + int(g[1:]) if g[0] == 'K' else int(g)), int(n)
 
 
 def plain(toks): return ''.join(t[1] for t in toks if t[0] == 't')

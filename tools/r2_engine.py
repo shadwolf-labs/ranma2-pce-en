@@ -257,6 +257,24 @@ def names_table(names):
     return bytes(t)
 
 
+def add_messages(st, holes, extra, msgs):
+    """Put more messages into unused stretches of the finished Super RAM image and add them to the index (the engine
+    maps the bank an entry names, so a body can be in any bank). holes [(start, end)] must be zero padding."""
+    st = bytearray(st); holes = sorted(holes); idx = bytearray(); free = []
+    for a, b in holes:
+        assert not any(st[a:b]), ('hole not empty', hex(a))
+        while a < b:                                          # a body may not cross a bank
+            e = min(b, (a // 0x2000 + 1) * 0x2000); free.append([a, e]); a = e
+    for k in sorted(extra):
+        b = extra[k]; assert k not in msgs and k > max(msgs) and b[-1] == 0 and len(b) <= MAXBODY, k
+        h = next((h for h in free if h[1] - h[0] >= len(b)), None); assert h, ('no room for message', k)
+        st[h[0]:h[0] + len(b)] = b; off = 0xC000 + h[0] % 0x2000
+        idx += bytes([k[0] & 255, k[0] >> 8, k[1], XB + h[0] // 0x2000, off & 255, off >> 8]); h[0] += len(b)
+    p = IDX_OFF + 6 * len(msgs); assert st[p:p + 2] == b'\xff\xff' and p + len(idx) + 2 <= 0x2000, 'index full'
+    assert not any(st[p + 2:p + len(idx) + 2]); st[p:p + len(idx) + 2] = idx + b'\xff\xff'
+    return bytes(st), sum(e - s for s, e in free)
+
+
 def store(msgs, names):
     """msgs: {(group, n): body bytes (starting with 08, 0-terminated)}, names: {jp: en} -> Super RAM image."""
     font = font_planar(); assert len(font) <= IDX_OFF
